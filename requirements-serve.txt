@@ -1,0 +1,12 @@
+# Runtime dependencies for the inference API (what goes into the Docker image).
+# CPU-only PyTorch: the extra index serves "+cpu" wheels on Linux, which pip prefers over the
+# much larger CUDA wheels on PyPI.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.5.1
+torchvision==0.20.1
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+pillow==11.1.0
+numpy==2.2.1
+mlflow-skinny==2.19.0

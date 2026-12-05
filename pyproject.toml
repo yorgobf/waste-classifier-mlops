@@ -1,0 +1,18 @@
+[project]
+name = "waste-classifier-mlops"
+version = "0.1.0"
+description = "Waste photo classifier (RealWaste, 9 classes) with an MLOps pipeline"
+requires-python = ">=3.11,<3.12"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = [".venv", "data", "mlruns"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
