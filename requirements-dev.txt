@@ -1,0 +1,6 @@
+# Local development and CI: the serving stack plus test and lint tools.
+-r requirements-serve.txt
+pytest==8.3.4
+ruff==0.8.6
+httpx==0.28.1
+python-dotenv==1.0.1
