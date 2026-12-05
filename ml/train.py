@@ -79,6 +79,20 @@ def data_info(data_dir: Path) -> dict[str, str]:
     return info
 
 
+def tracking_location() -> str:
+    """Where runs go, without credentials. If MLFLOW_TRACKING_URI is unset, MLflow silently
+    writes to a local ./mlruns folder; printing this makes that visible at the start of a run."""
+    from urllib.parse import urlparse
+
+    import mlflow
+
+    uri = mlflow.get_tracking_uri()
+    parsed = urlparse(uri)
+    if parsed.scheme in ("http", "https"):
+        return f"{parsed.scheme}://{parsed.hostname}{parsed.path}"
+    return f"LOCAL {uri} (MLFLOW_TRACKING_URI is not set to a server)"
+
+
 def pip_requirements() -> list[str]:
     """Minimal requirements for the logged model ("+cpu" local suffixes dropped)."""
     return [
@@ -133,7 +147,9 @@ def main(argv: list[str] | None = None) -> dict:
     args = parse_args(argv)
     set_seed(args.seed)
     torch.set_num_threads(os.cpu_count() or 1)
-    mlflow.set_experiment(os.environ.get("MLFLOW_EXPERIMENT_NAME") or DEFAULT_EXPERIMENT)
+    experiment = os.environ.get("MLFLOW_EXPERIMENT_NAME") or DEFAULT_EXPERIMENT
+    print(f"MLflow tracking: {tracking_location()}  experiment: {experiment}", flush=True)
+    mlflow.set_experiment(experiment)
 
     loaders = build_loaders(
         args.data_dir, args.batch_size, args.val_fraction, args.seed, args.num_workers

@@ -104,3 +104,17 @@ def test_pip_requirements_are_minimal():
     reqs = train.pip_requirements()
     assert [r.split("==")[0] for r in reqs] == ["torch", "torchvision"]
     assert all("+" not in r for r in reqs)
+
+
+def test_tracking_location_hides_credentials(monkeypatch):
+    import mlflow
+
+    mlflow.set_tracking_uri("https://user:secret@dagshub.com/owner/repo.mlflow")
+    try:
+        assert train.tracking_location() == "https://dagshub.com/owner/repo.mlflow"
+    finally:
+        mlflow.set_tracking_uri("")
+
+
+def test_tracking_location_flags_local_store(mlflow_local):
+    assert train.tracking_location().startswith("LOCAL")
