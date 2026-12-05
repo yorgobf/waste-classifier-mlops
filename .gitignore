@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# Secrets: the real .env is never committed (see .env.example)
+.env
+.env.*
+!.env.example
+.dvc/config.local
+.claude/settings.local.json
+
+# Data: tracked by DVC only; keep pointer files
+data/*
+!data/.gitkeep
+!data/*.dvc
+!data/.gitignore
+.dvc/cache/
+.dvc/tmp/
+
+# Models and experiment runs
+mlruns/
+mlartifacts/
+*.pt
+*.pth
+*.onnx
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
