@@ -17,11 +17,9 @@ htmlcov/
 .dvc/config.local
 .claude/settings.local.json
 
-# Data: tracked by DVC only; keep pointer files
-data/*
-!data/.gitkeep
-!data/*.dvc
-!data/.gitignore
+# Data: tracked by DVC only. `dvc add data/<name>` writes data/.gitignore to ignore the folder
+# and creates data/<name>.dvc (the small pointer file that IS committed). Don't add a data/*
+# rule here: DVC's git library then treats data/ as ignored and stops finding the .dvc files.
 .dvc/cache/
 .dvc/tmp/
 
