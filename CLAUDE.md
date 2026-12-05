@@ -33,6 +33,12 @@ University MLOps final project (group of 3). A web app that classifies a photo o
 - **Frontend/backend separation.** They are separate folders in this one repo. The frontend talks to the
   backend only through the HTTP API (`/predict`, `/model-info`), so it could move to its own container later.
   No backend imports or server-side templating in the frontend.
+- **The user does ALL git commits, tags, pushes and pull requests.** Claude never runs `git commit`,
+  `git tag`, `git push`, `gh pr create`, `gh pr merge`, or anything else that changes git history or the
+  remote (enforced by deny rules in `.claude/settings.local.json`). Read-only git commands (status, diff,
+  log), `git checkout`/`git switch`, `git pull` and `git add` are allowed. When a commit, tag or push is
+  needed, Claude STOPS, prints the exact commands in one copy-pasteable block with a suggested commit
+  message, and waits until the user replies "done" before continuing.
 - **Branch flow:** `feature/*` branched from `dev` → PR into `dev` → PR `dev` → `staging` → PR `staging` →
   `main`. Never commit directly to `dev`, `staging` or `main`.
 - **Quality gate:** every change comes with tests where it makes sense; `ruff check .` and `pytest` must pass
