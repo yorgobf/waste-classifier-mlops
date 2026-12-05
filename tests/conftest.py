@@ -1,7 +1,6 @@
 """Shared pytest fixtures.
 
-TODO (Phase 3): a temporary file-based MLflow registry with a tiny random-weight model,
-so tests and CI never touch DagsHub; sample image fixtures from tests/fixtures/.
+TODO (Phase 3): a tiny random-weight model registered as champion; sample images in tests/fixtures/.
 """
 
 from pathlib import Path
@@ -32,3 +31,22 @@ def make_raw_dataset(root: Path, sizes: dict[str, int] = SYNTHETIC_CLASS_SIZES) 
 def raw_dir(tmp_path_factory) -> Path:
     """A synthetic raw dataset shared by all tests (read-only)."""
     return make_raw_dataset(tmp_path_factory.mktemp("raw"))
+
+
+@pytest.fixture
+def mlflow_local(tmp_path, monkeypatch):
+    """Point MLflow (tracking + registry) at a throwaway local folder, never at DagsHub.
+
+    Environment variables set here win over .env, because python-dotenv does not override
+    variables that already exist.
+    """
+    import mlflow
+
+    uri = (tmp_path / "mlruns").as_uri()
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", uri)
+    monkeypatch.setenv("MLFLOW_EXPERIMENT_NAME", "pytest")
+    for var in ("MLFLOW_TRACKING_USERNAME", "MLFLOW_TRACKING_PASSWORD"):
+        monkeypatch.setenv(var, "")
+    mlflow.set_tracking_uri(uri)
+    yield uri
+    mlflow.set_tracking_uri("")  # back to "read from the environment"
