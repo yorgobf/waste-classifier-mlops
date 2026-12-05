@@ -33,3 +33,25 @@ def test_unfreezing_adds_trainable_params():
 def test_plain_torchvision_class():
     # A custom subclass would need our code installed to unpickle the model in the backend.
     assert type(build_model(weights=None)) is MobileNetV3
+
+
+def bn_means(block):
+    return [m.running_mean.clone() for m in block.modules() if hasattr(m, "running_mean")]
+
+
+def same(a, b):
+    return all(torch.equal(x, y) for x, y in zip(a, b, strict=True))
+
+
+def test_frozen_backbone_batchnorm_stats_do_not_change():
+    from ml.model import set_train_mode
+
+    model = set_train_mode(build_model(weights=None, unfreeze_blocks=2))
+    blocks = list(model.features.children())
+    assert all(not b.training for b in blocks[:-2])
+    assert all(b.training for b in blocks[-2:]) and model.classifier.training
+
+    frozen_before, open_before = bn_means(blocks[0]), bn_means(blocks[-1])
+    model(torch.randn(4, 3, 224, 224) * 5)
+    assert same(frozen_before, bn_means(blocks[0]))  # frozen block: stats untouched
+    assert not same(open_before, bn_means(blocks[-1]))  # trainable block: stats adapt

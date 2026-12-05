@@ -38,3 +38,17 @@ def build_model(weights: str | None = "DEFAULT", unfreeze_blocks: int = 0) -> nn
 
 def count_trainable(model: nn.Module) -> int:
     return sum(p.numel() for p in model.parameters() if p.requires_grad)
+
+
+def set_train_mode(model: nn.Module) -> nn.Module:
+    """model.train(), but keep FROZEN feature blocks in eval mode.
+
+    In train mode, BatchNorm layers update their running mean/variance on every batch even when
+    their weights are frozen, so a "frozen" backbone would silently drift away from its ImageNet
+    statistics. Frozen blocks therefore stay in eval mode; trainable blocks and the head train.
+    """
+    model.train()
+    for block in model.features.children():
+        if not any(p.requires_grad for p in block.parameters()):
+            block.eval()
+    return model

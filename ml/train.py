@@ -35,7 +35,7 @@ from torch import nn
 from ml.data import DEFAULT_VAL_FRACTION, build_loaders
 from ml.evaluate import evaluate, save_confusion_matrix, scalar_metrics
 from ml.make_splits import sha256_file
-from ml.model import BACKBONE, build_model, count_trainable
+from ml.model import BACKBONE, build_model, count_trainable, set_train_mode
 from waste.labels import CLASSES
 from waste.preprocessing import CROP, RESIZE
 
@@ -88,7 +88,7 @@ def pip_requirements() -> list[str]:
 
 
 def train_one_epoch(model, loader, optimizer, loss_fn) -> float:
-    model.train()
+    set_train_mode(model)
     total, n = 0.0, 0
     for x, y in loader:
         optimizer.zero_grad()
