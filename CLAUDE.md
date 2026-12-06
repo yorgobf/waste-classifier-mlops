@@ -53,6 +53,7 @@ ml/         data splits, validation, training, evaluation, promotion, rollback
 backend/    FastAPI inference API (+ serves frontend/)
 frontend/   static client (index.html, app.js, style.css)
 tests/      pytest suite; tests/fixtures/ for sample images and test models
+scripts/    ops tooling (smoke_test.py, stdlib only: used by CI, staging and deploy workflows)
 data/       DVC pointer files only
 docs/       project plan
 ```

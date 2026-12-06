@@ -25,6 +25,7 @@ ml/         splits, data validation, training, evaluation, promotion, rollback
 backend/    FastAPI inference API
 frontend/   static web client
 tests/      pytest suite
+scripts/    smoke_test.py: checks a running instance (CI, staging, production)
 data/       DVC pointer files only
 ```
 
@@ -96,7 +97,7 @@ requests with one approving review, with no force pushes or deletions.
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `ci.yml` | TODO | TODO |
+| `ci.yml` | pull request into `dev`, `staging` or `main` | `lint` (ruff), `test` (pytest, no secrets), `docker` (build the image, run it with a tiny test model, smoke-test `/ready`, `/model-info` and `/predict`). All three are required checks. |
 | `staging.yml` | TODO | TODO |
 | `deploy.yml` | TODO | TODO |
 | `train.yml` | TODO | TODO |

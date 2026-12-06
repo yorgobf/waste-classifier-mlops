@@ -1,0 +1,64 @@
+"""The smoke-test script, run against a real uvicorn server in a background thread.
+
+CI, staging and deploy all rely on this script, so it must pass against a good server and fail
+against a bad one.
+"""
+
+import io
+import socket
+import threading
+import time
+
+import pytest
+import uvicorn
+from PIL import Image
+
+from backend.main import create_app
+from backend.settings import Settings
+from scripts import smoke_test
+
+
+def test_generated_png_is_a_valid_image():
+    img = Image.open(io.BytesIO(smoke_test.make_png(64, 48)))
+    img.load()
+    assert img.size == (64, 48)
+    assert img.mode == "RGB"
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture
+def server(local_model_dir):
+    """The real app, served over HTTP with the tiny local model."""
+    port = free_port()
+    app = create_app(Settings(model_uri=str(local_model_dir)))
+    config = uvicorn.Config(app, port=port, log_level="warning", access_log=False, ws="none")
+    srv = uvicorn.Server(config)
+    thread = threading.Thread(target=srv.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 15
+    while not srv.started and time.monotonic() < deadline:
+        time.sleep(0.05)
+    yield f"http://127.0.0.1:{port}"
+    srv.should_exit = True
+    thread.join(timeout=10)
+
+
+def test_passes_against_good_server(server, capsys):
+    assert smoke_test.main([server, "--expect-version", "local", "--timeout", "30"]) == 0
+    assert "all checks passed" in capsys.readouterr().out
+
+
+def test_fails_on_version_mismatch(server, capsys):
+    # This is how deploy.yml notices that production serves the wrong model.
+    assert smoke_test.main([server, "--expect-version", "3", "--timeout", "30"]) == 1
+    assert "version is 3" in capsys.readouterr().out
+
+
+def test_fails_when_nothing_is_listening():
+    with pytest.raises(SystemExit, match="did not return 200"):
+        smoke_test.main([f"http://127.0.0.1:{free_port()}", "--timeout", "1"])
