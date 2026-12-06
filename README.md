@@ -64,6 +64,25 @@ Uploads are limited to `MAX_UPLOAD_MB` (413 if larger); files that aren't images
 writes one JSON line to stdout with its request id, latency and, for predictions, the class, confidence and
 model version.
 
+## Run it in Docker
+
+```bash
+docker build -t waste-classifier .
+docker run --env-file .env -p 8000:8000 waste-classifier          # serves the registry alias
+```
+
+The image holds no model, data or secrets: the model is downloaded from the registry at startup, and
+credentials come from `--env-file` (or the hosting platform). To run without a registry, e.g. in CI, mount the
+tiny test model and point `MODEL_URI` at it:
+
+```bash
+python -m tests.fixtures.make_test_model build/test-model
+docker run -e MODEL_URI=/model -v "$PWD/build/test-model:/model:ro" -p 8000:8000 waste-classifier
+```
+
+The image is `python:3.11-slim` with CPU-only PyTorch, built in two stages and run as a non-root user.
+It is about 1.7 GB, mostly PyTorch (about 700 MB). With the test model loaded the app uses about 310 MB RAM.
+
 ## Branch flow
 
 ```

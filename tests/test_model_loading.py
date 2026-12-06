@@ -65,6 +65,17 @@ def test_model_uri_override(local_model_dir, mlflow_local):
         assert r.json()["model_version"] == "local"
 
 
+def test_make_test_model_script(tmp_path):
+    # The folder CI mounts into the container must load through the same MODEL_URI path.
+    from tests.fixtures.make_test_model import main
+
+    out = tmp_path / "test-model"
+    assert main([str(out)]) == 0
+    assert main([str(out)]) == 0  # overwrites an existing folder
+    _, info = model_loader.load_model(Settings(model_uri=str(out)))
+    assert info.version == "local"
+
+
 def test_rejects_model_with_wrong_output_size():
     from torch import nn
 
