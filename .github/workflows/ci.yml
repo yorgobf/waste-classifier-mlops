@@ -1,0 +1,87 @@
+# CI: every pull request into dev, staging or main must pass these three jobs before it can merge
+# (they are set as required status checks in branch protection).
+#
+#   lint    ruff
+#   test    pytest (no secrets: MLflow points at a temporary local folder)
+#   docker  build the image, start it with a tiny test model, and smoke-test the live container
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, staging, main]
+  workflow_dispatch:
+
+# A new push to the same PR cancels the run that is still going for the old commit.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install ruff==0.8.6
+      - run: ruff check --output-format=github .
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-*.txt
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Run tests
+        run: pytest
+      - name: Create the test model for the docker job
+        run: python -m tests.fixtures.make_test_model build/test-model
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-model
+          path: build/test-model
+          retention-days: 1
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-model
+          path: build/test-model
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true # keep the image in the runner's Docker so we can run it below
+          tags: waste-classifier:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Image size
+        run: docker image ls waste-classifier:ci --format '{{.Repository}}:{{.Tag}} {{.Size}}'
+      - name: Start container with the test model
+        run: |
+          docker run -d --name app -p 8000:8000 \
+            -e MODEL_URI=/model \
+            -v "$PWD/build/test-model:/model:ro" \
+            waste-classifier:ci
+      - name: Smoke test
+        run: python scripts/smoke_test.py http://localhost:8000 --expect-version local --timeout 120
+      - name: Container logs
+        if: always()
+        run: docker logs app
