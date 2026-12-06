@@ -1,0 +1,13 @@
+# Allowlist: ignore everything, then let in only what the image needs.
+# This way .env, data/, .dvc/, mlruns/, .git, .venv, tests and notebooks can never end up in the
+# image (or in the build context sent to the Docker daemon), even when new files are added later.
+*
+
+!requirements-serve.txt
+!waste/
+!backend/
+!frontend/
+
+# ...but not caches inside those folders
+**/__pycache__
+**/*.py[cod]

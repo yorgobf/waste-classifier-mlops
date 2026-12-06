@@ -10,3 +10,5 @@ python-multipart==0.0.20
 pillow==11.1.0
 numpy==2.2.1
 mlflow-skinny==2.19.0
+# mlflow.pytorch imports pandas at module level, but mlflow-skinny doesn't install it
+pandas==2.2.3
