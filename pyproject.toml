@@ -21,4 +21,6 @@ filterwarnings = [
     "ignore:.*deprecated - use:DeprecationWarning",
     # mlflow 2.19 still uses Pydantic V1-style validators (not our code)
     "ignore::pydantic.warnings.PydanticDeprecatedSince20",
+    # starlette's TestClient uses an anyio alias that newer anyio deprecates (not our code)
+    "ignore:The anyio.abc.BlockingPortal alias is deprecated:DeprecationWarning",
 ]

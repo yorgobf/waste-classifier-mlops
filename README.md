@@ -38,6 +38,32 @@ ruff check .
 pytest
 ```
 
+## Run the app locally
+
+With `MLFLOW_TRACKING_URI` and its credentials in `.env`, the app serves `models:/$MODEL_NAME@$MODEL_ALIAS`:
+
+```bash
+uvicorn backend.main:app --port 8000     # then open http://localhost:8000
+```
+
+Before the first CT release, the production name is still empty: set `MODEL_NAME=waste-classifier-dev` to
+serve the dev champion.
+
+| Endpoint | What it returns |
+|---|---|
+| `POST /predict` | form field `file` (an image) → `{label, confidence, top3, bin, probabilities, model_version}` |
+| `GET /model-info` | name, alias, version, run id and URI of the served model (503 until loaded) |
+| `GET /ready` | 200 once the model is loaded, 503 before (or if loading failed) |
+| `GET /health` | 200 while the process is alive |
+
+```bash
+curl -F "file=@photo.jpg" http://localhost:8000/predict
+```
+
+Uploads are limited to `MAX_UPLOAD_MB` (413 if larger); files that aren't images get a 415. Every request
+writes one JSON line to stdout with its request id, latency and, for predictions, the class, confidence and
+model version.
+
 ## Branch flow
 
 ```

@@ -77,6 +77,25 @@ def test_load_image_rejects_non_images(data):
         pp.load_image(data)
 
 
+def test_load_image_max_pixels():
+    data = to_bytes(image("RGB", size=(200, 100)))
+    assert pp.load_image(data, max_pixels=200 * 100).size == (200, 100)  # exactly at the limit
+    with pytest.raises(pp.ImageTooLargeError, match="pixels"):
+        pp.load_image(data, max_pixels=200 * 100 - 1)
+
+
+def test_image_too_large_is_an_invalid_image():
+    # Callers that only catch InvalidImageError still reject oversized images.
+    assert issubclass(pp.ImageTooLargeError, pp.InvalidImageError)
+
+
+def test_load_image_decompression_bomb(monkeypatch):
+    # Pillow's own bomb check (2x MAX_IMAGE_PIXELS) becomes ImageTooLargeError, not a crash.
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1000)
+    with pytest.raises(pp.ImageTooLargeError):
+        pp.load_image(to_bytes(image("RGB", size=(100, 100))))
+
+
 def test_load_image_missing_path(tmp_path):
     with pytest.raises((pp.InvalidImageError, FileNotFoundError)):
         pp.load_image(tmp_path / "missing.jpg")
