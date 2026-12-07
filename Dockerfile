@@ -43,6 +43,11 @@ COPY waste/ waste/
 COPY backend/ backend/
 COPY frontend/ frontend/
 
+# The commit this image was built from (docker build --build-arg GIT_SHA=...), shown by /health.
+# Declared last so a new commit only rebuilds this tiny layer.
+ARG GIT_SHA=unknown
+ENV GIT_SHA=$GIT_SHA
+
 USER app
 
 EXPOSE 8000

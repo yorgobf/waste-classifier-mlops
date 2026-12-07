@@ -55,7 +55,7 @@ serve the dev champion.
 | `POST /predict` | form field `file` (an image) → `{label, confidence, top3, bin, probabilities, model_version}` |
 | `GET /model-info` | name, alias, version, run id and URI of the served model (503 until loaded) |
 | `GET /ready` | 200 once the model is loaded, 503 before (or if loading failed) |
-| `GET /health` | 200 while the process is alive |
+| `GET /health` | 200 while the process is alive, with the `git_sha` the image was built from |
 
 ```bash
 curl -F "file=@photo.jpg" http://localhost:8000/predict
@@ -98,7 +98,7 @@ requests with one approving review, with no force pushes or deletions.
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `ci.yml` | pull request into `dev`, `staging` or `main` | `lint` (ruff), `test` (pytest, no secrets), `docker` (build the image, run it with a tiny test model, smoke-test `/ready`, `/model-info` and `/predict`). All three are required checks. |
-| `staging.yml` | TODO | TODO |
-| `deploy.yml` | TODO | TODO |
+| `staging.yml` | push to `staging` | Build the image tagged with the commit SHA, run it in the runner against the real DagsHub registry, and smoke-test that it serves the current champion. |
+| `deploy.yml` | push to `main` | Build and push `ghcr.io/<owner>/<repo>:<sha>`, trigger the Render deploy hook for that image, wait until production serves the new commit, then smoke-test it live and check `model_version` equals the champion. |
 | `train.yml` | TODO | TODO |
 | `rollback.yml` | TODO | TODO |

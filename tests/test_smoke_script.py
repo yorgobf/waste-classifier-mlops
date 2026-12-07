@@ -35,7 +35,7 @@ def free_port() -> int:
 def server(local_model_dir):
     """The real app, served over HTTP with the tiny local model."""
     port = free_port()
-    app = create_app(Settings(model_uri=str(local_model_dir)))
+    app = create_app(Settings(model_uri=str(local_model_dir), git_sha="abc123"))
     config = uvicorn.Config(app, port=port, log_level="warning", access_log=False, ws="none")
     srv = uvicorn.Server(config)
     thread = threading.Thread(target=srv.run, daemon=True)
@@ -60,5 +60,17 @@ def test_fails_on_version_mismatch(server, capsys):
 
 
 def test_fails_when_nothing_is_listening():
-    with pytest.raises(SystemExit, match="did not return 200"):
+    with pytest.raises(SystemExit, match="not ready within"):
         smoke_test.main([f"http://127.0.0.1:{free_port()}", "--timeout", "1"])
+
+
+def test_passes_when_new_commit_is_serving(server, capsys):
+    assert smoke_test.main([server, "--expect-sha", "abc123", "--timeout", "30"]) == 0
+    assert "serves commit abc123" in capsys.readouterr().out
+
+
+def test_waits_for_new_commit(server):
+    # The old instance (commit abc123) is up and ready, but the deploy expects def456: the smoke
+    # test must keep waiting instead of passing against the old version.
+    with pytest.raises(SystemExit, match="waiting for def456"):
+        smoke_test.main([server, "--expect-sha", "def456", "--timeout", "2"])

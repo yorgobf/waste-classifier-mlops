@@ -129,13 +129,36 @@ def test_load_from_registry_end_to_end(registry):
     assert not model.training
 
 
+def test_cli_prints_resolved_champion(registry, monkeypatch, capsys):
+    import json
+
+    monkeypatch.setenv("MODEL_NAME", TEST_MODEL_NAME)
+    monkeypatch.setenv("MODEL_ALIAS", "champion")
+    monkeypatch.setenv("MODEL_URI", "")
+    assert model_loader.main() == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["version"] == "1"
+    assert out["run_id"] == registry["1"]
+
+
+def test_health_reports_git_sha():
+    def never_loads(settings):
+        threading.Event().wait(10)
+
+    app = create_app(Settings(git_sha="abc123"), loader=never_loads)
+    with TestClient(app) as client:
+        assert client.get("/health").json() == {"status": "ok", "git_sha": "abc123"}
+
+
 def test_settings_from_env(monkeypatch):
     monkeypatch.setenv("MODEL_NAME", "abc")
     monkeypatch.setenv("MODEL_ALIAS", "staging")
     monkeypatch.setenv("MODEL_URI", "")
     monkeypatch.setenv("MAX_UPLOAD_MB", "2.5")
     monkeypatch.setenv("LOG_LEVEL", "debug")
+    monkeypatch.setenv("GIT_SHA", "deadbeef")
     s = Settings.from_env()
+    assert s.git_sha == "deadbeef"
     assert (s.model_name, s.model_alias, s.model_uri) == ("abc", "staging", None)
     assert s.max_upload_bytes == int(2.5 * 1024 * 1024)
     assert s.log_level == "DEBUG"

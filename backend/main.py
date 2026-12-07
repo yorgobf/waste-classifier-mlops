@@ -96,7 +96,9 @@ def create_app(settings: Settings | None = None, loader: Loader | None = None) -
     async def lifespan(app: FastAPI):
         configure_logging(settings.log_level)
         source = settings.model_uri or f"models:/{settings.model_name}@{settings.model_alias}"
-        logger.info("starting; loading model", extra={"model_source": source})
+        logger.info(
+            "starting; loading model", extra={"model_source": source, "git_sha": settings.git_sha}
+        )
         threading.Thread(target=load_in_background, name="model-loader", daemon=True).start()
         yield
 
@@ -148,7 +150,7 @@ def create_app(settings: Settings | None = None, loader: Loader | None = None) -
 
     @app.get("/health")
     def health() -> dict:
-        return {"status": "ok"}
+        return {"status": "ok", "git_sha": settings.git_sha}
 
     @app.get("/ready")
     def ready(response: Response) -> dict:
