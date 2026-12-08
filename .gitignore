@@ -24,6 +24,7 @@ htmlcov/
 .dvc/tmp/
 
 # Models and experiment runs
+build/
 mlruns/
 mlartifacts/
 *.pt
