@@ -171,6 +171,34 @@ def test_settings_defaults(monkeypatch):
     assert (s.model_name, s.model_alias, s.max_upload_mb) == ("waste-classifier", "champion", 5.0)
 
 
+def test_git_sha_falls_back_to_build_file(monkeypatch, tmp_path):
+    # Render starts prebuilt images without their ENV values, so the SHA must come from the file.
+    from backend import settings as settings_module
+
+    build_file = tmp_path / "BUILD_SHA"
+    build_file.write_text("704e078\n")
+    monkeypatch.setattr(settings_module, "BUILD_SHA_FILE", build_file)
+
+    monkeypatch.delenv("GIT_SHA", raising=False)
+    assert Settings.from_env().git_sha == "704e078"
+    monkeypatch.setenv("GIT_SHA", "")  # present but empty: still use the file
+    assert Settings.from_env().git_sha == "704e078"
+    monkeypatch.setenv("GIT_SHA", "fromenv")  # the environment variable wins when set
+    assert Settings.from_env().git_sha == "fromenv"
+
+
+@pytest.mark.parametrize("content", [None, "", "unknown\n"], ids=["missing", "empty", "unknown"])
+def test_git_sha_unknown_without_env_or_file(monkeypatch, tmp_path, content):
+    from backend import settings as settings_module
+
+    build_file = tmp_path / "BUILD_SHA"
+    if content is not None:
+        build_file.write_text(content)
+    monkeypatch.setattr(settings_module, "BUILD_SHA_FILE", build_file)
+    monkeypatch.delenv("GIT_SHA", raising=False)
+    assert Settings.from_env().git_sha == "unknown"
+
+
 def test_settings_rejects_bad_upload_limit(monkeypatch):
     monkeypatch.setenv("MAX_UPLOAD_MB", "0")
     with pytest.raises(ValueError):

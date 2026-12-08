@@ -8,6 +8,10 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
+
+# Written by the Dockerfile next to backend/ (/app/BUILD_SHA); absent in local development.
+BUILD_SHA_FILE = Path(__file__).resolve().parent.parent / "BUILD_SHA"
 
 DEFAULT_MODEL_NAME = "waste-classifier"
 DEFAULT_MODEL_ALIAS = "champion"
@@ -45,5 +49,15 @@ class Settings:
             model_uri=os.environ.get("MODEL_URI", "").strip() or None,
             max_upload_mb=max_mb,
             log_level=get("LOG_LEVEL", DEFAULT_LOG_LEVEL).upper(),
-            git_sha=get("GIT_SHA", "unknown"),
+            git_sha=get("GIT_SHA", "") or build_sha_from_file() or "unknown",
         )
+
+
+def build_sha_from_file(path: Path | None = None) -> str | None:
+    """The commit recorded in the image at build time, if the file exists and isn't empty."""
+    path = path or BUILD_SHA_FILE
+    try:
+        sha = path.read_text().strip()
+    except OSError:
+        return None
+    return sha if sha and sha != "unknown" else None
