@@ -44,9 +44,12 @@ COPY backend/ backend/
 COPY frontend/ frontend/
 
 # The commit this image was built from (docker build --build-arg GIT_SHA=...), shown by /health.
-# Declared last so a new commit only rebuilds this tiny layer.
+# Declared last so a new commit only rebuilds these tiny layers. It is stored twice: as an ENV and
+# in a file, because some platforms (Render, for prebuilt images) start the container with only
+# their own environment variables, and a file in the image can't be dropped that way.
 ARG GIT_SHA=unknown
 ENV GIT_SHA=$GIT_SHA
+RUN echo "$GIT_SHA" > /app/BUILD_SHA
 
 USER app
 
