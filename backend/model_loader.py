@@ -7,11 +7,17 @@ the version we report is guaranteed to be the one we serve, even if someone move
 we are loading.
 
 MODEL_URI overrides the lookup (a local model folder or any MLflow URI), for tests and CI.
+
+    python -m backend.model_loader      # print what the app WOULD serve, as JSON (no download)
+
+Deploy workflows run this inside the image to learn the champion version they must see live.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+import sys
+from dataclasses import asdict, dataclass
 
 import torch
 from torch import nn
@@ -70,3 +76,12 @@ def load_model(settings: Settings) -> tuple[nn.Module, ModelInfo]:
     model.eval()
     check_model(model)
     return model, info
+
+
+def main() -> int:
+    print(json.dumps(asdict(resolve_model(Settings.from_env()))))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

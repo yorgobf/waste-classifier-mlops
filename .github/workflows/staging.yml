@@ -1,0 +1,86 @@
+# Staging: every push to `staging` (a merged dev -> staging PR) builds the image and runs it inside
+# the GitHub runner against the REAL model registry on DagsHub, then smoke-tests it.
+#
+# CI's docker job uses a tiny test model; this is the first place the image downloads and serves
+# the real champion, so registry credentials, the alias and model loading are all checked here,
+# before anything reaches production.
+name: Staging
+
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+
+concurrency:
+  group: staging
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: waste-classifier:${{ github.sha }}
+  # Repository variable (Settings -> Secrets and variables -> Actions -> Variables). Before the CT
+  # workflow's initial release, set it to waste-classifier-dev to serve the dev champion.
+  MODEL_NAME: ${{ vars.MODEL_NAME || 'waste-classifier' }}
+  MODEL_ALIAS: champion
+  MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
+  MLFLOW_TRACKING_USERNAME: ${{ secrets.MLFLOW_TRACKING_USERNAME }}
+  MLFLOW_TRACKING_PASSWORD: ${{ secrets.MLFLOW_TRACKING_PASSWORD }}
+
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image (tagged with the commit SHA)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: ${{ env.IMAGE }}
+          build-args: GIT_SHA=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # `-e NAME` without a value copies the variable from the step's environment, so secrets
+      # never appear on a command line.
+      - name: Ask the registry which version is the champion
+        id: champion
+        run: |
+          info=$(docker run --rm -e MLFLOW_TRACKING_URI -e MLFLOW_TRACKING_USERNAME \
+            -e MLFLOW_TRACKING_PASSWORD -e MODEL_NAME -e MODEL_ALIAS \
+            "$IMAGE" python -m backend.model_loader)
+          echo "$info"
+          echo "version=$(jq -r .version <<< "$info")" >> "$GITHUB_OUTPUT"
+
+      - name: Start the container against the real registry
+        run: |
+          docker run -d --name app -p 8000:8000 -e MLFLOW_TRACKING_URI \
+            -e MLFLOW_TRACKING_USERNAME -e MLFLOW_TRACKING_PASSWORD -e MODEL_NAME -e MODEL_ALIAS \
+            "$IMAGE"
+
+      - name: Smoke test
+        run: |
+          python3 scripts/smoke_test.py http://localhost:8000 \
+            --expect-sha "${{ github.sha }}" \
+            --expect-version "${{ steps.champion.outputs.version }}" \
+            --timeout 300
+
+      - name: Container logs
+        if: always()
+        run: docker logs app || true
+
+      - name: Summary
+        if: success()
+        run: |
+          {
+            echo "### Staging passed"
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Commit | \`${{ github.sha }}\` |"
+            echo "| Model | \`$MODEL_NAME@$MODEL_ALIAS\` = version ${{ steps.champion.outputs.version }} |"
+          } >> "$GITHUB_STEP_SUMMARY"

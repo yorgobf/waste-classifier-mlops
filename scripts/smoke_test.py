@@ -1,9 +1,13 @@
 """Smoke-test a running instance of the API: CI container, staging, or production.
 
     python scripts/smoke_test.py http://localhost:8000 --expect-version local
-    python scripts/smoke_test.py https://<prod-url> --expect-version 3 --timeout 600
+    python scripts/smoke_test.py https://<prod-url> --expect-sha <commit> --expect-version 3 \
+        --timeout 900
 
-1. waits until GET /ready returns 200 (the model is loaded), up to --timeout seconds
+1. waits until GET /ready returns 200 (the model is loaded), up to --timeout seconds.
+   With --expect-sha it also waits until GET /health reports that commit: right after a deploy
+   is triggered the OLD instance keeps answering (and is ready), so without this the test could
+   pass against the previous version.
 2. checks GET /model-info (and that the version is --expect-version, if given)
 3. POSTs a generated image to /predict and checks the response fields
 4. POSTs a text file to /predict and checks it is rejected with a 4xx
@@ -88,19 +92,26 @@ def post_file(url: str, filename: str, data: bytes, content_type: str):
     return request("POST", url, body, headers)
 
 
-def wait_ready(base: str, timeout: float) -> dict:
+def wait_ready(base: str, timeout: float, expected_sha: str | None = None) -> dict:
     deadline = time.monotonic() + timeout
     last = "no response"
     while time.monotonic() < deadline:
         try:
+            if expected_sha is not None:
+                status, health = request("GET", f"{base}/health", timeout=10)
+                sha = health.get("git_sha") if isinstance(health, dict) else None
+                if status != 200 or sha != expected_sha:
+                    last = f"/health {status}, serving commit {sha} (waiting for {expected_sha})"
+                    time.sleep(5)
+                    continue
             status, body = request("GET", f"{base}/ready", timeout=10)
             if status == 200:
                 return body
-            last = f"{status} {body}"
+            last = f"/ready {status} {body}"
         except (urllib.error.URLError, OSError) as e:  # not listening yet / cold start
             last = str(e)
         time.sleep(3)
-    raise SystemExit(f"FAIL /ready did not return 200 within {timeout:.0f}s (last: {last})")
+    raise SystemExit(f"FAIL not ready within {timeout:.0f}s (last: {last})")
 
 
 def check(condition: bool, message: str, failures: list[str]) -> None:
@@ -136,13 +147,16 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Smoke-test a running waste-classifier API.")
     p.add_argument("base_url", help="e.g. http://localhost:8000")
     p.add_argument("--expect-version", help="fail unless the served model has this version")
+    p.add_argument("--expect-sha", help="wait until /health reports this git commit")
     p.add_argument("--timeout", type=float, default=120, help="seconds to wait for /ready")
     args = p.parse_args(argv)
     base = args.base_url.rstrip("/")
     failures: list[str] = []
 
-    print(f"smoke test {base}")
-    ready = wait_ready(base, args.timeout)
+    print(f"smoke test {base}", flush=True)
+    ready = wait_ready(base, args.timeout, args.expect_sha)
+    if args.expect_sha:
+        print(f"ok    /health serves commit {args.expect_sha}")
     print(f"ok    /ready: {ready}")
 
     status, info = request("GET", f"{base}/model-info")
