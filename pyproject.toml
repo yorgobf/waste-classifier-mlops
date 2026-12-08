@@ -1,0 +1,26 @@
+[project]
+name = "waste-classifier-mlops"
+version = "0.1.0"
+description = "Waste photo classifier (RealWaste, 9 classes) with an MLOps pipeline"
+requires-python = ">=3.11,<3.12"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = [".venv", "data", "mlruns"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+filterwarnings = [
+    # matplotlib 3.10 uses pyparsing names that newer pyparsing deprecates (not our code)
+    "ignore:.*deprecated - use:DeprecationWarning",
+    # mlflow 2.19 still uses Pydantic V1-style validators (not our code)
+    "ignore::pydantic.warnings.PydanticDeprecatedSince20",
+    # starlette's TestClient uses an anyio alias that newer anyio deprecates (not our code)
+    "ignore:The anyio.abc.BlockingPortal alias is deprecated:DeprecationWarning",
+]

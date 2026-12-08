@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Waste Classifier</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Which bin?</h1>
+      <p class="lede">Take or upload a photo of a piece of waste. The model names the material and tells
+        you where it goes.</p>
+    </header>
+
+    <section class="upload">
+      <label id="drop" class="drop" for="file">
+        <img id="preview" alt="" hidden>
+        <span id="drop-text">Choose a photo or drop it here</span>
+      </label>
+      <input id="file" type="file" accept="image/*">
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="result" class="result" hidden aria-live="polite">
+      <div class="headline">
+        <div>
+          <p class="eyebrow">Material</p>
+          <h2 id="label"></h2>
+        </div>
+        <span id="bin" class="bin"></span>
+      </div>
+
+      <div class="confidence">
+        <div class="bar"><div id="bar-fill" class="bar-fill"></div></div>
+        <span id="confidence"></span>
+      </div>
+
+      <p class="eyebrow">Top 3</p>
+      <ol id="top3" class="top3"></ol>
+    </section>
+  </main>
+
+  <footer>
+    <span id="model-version">Model loading…</span>
+    · Trained on <a href="https://archive.ics.uci.edu/dataset/908/realwaste">RealWaste</a> (CC BY 4.0)
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

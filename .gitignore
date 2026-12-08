@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# Secrets: the real .env is never committed (see .env.example)
+.env
+.env.*
+!.env.example
+.dvc/config.local
+.claude/settings.local.json
+
+# Data: tracked by DVC only. `dvc add data/<name>` writes data/.gitignore to ignore the folder
+# and creates data/<name>.dvc (the small pointer file that IS committed). Don't add a data/*
+# rule here: DVC's git library then treats data/ as ignored and stops finding the .dvc files.
+.dvc/cache/
+.dvc/tmp/
+
+# Models and experiment runs
+build/
+mlruns/
+mlartifacts/
+*.pt
+*.pth
+*.onnx
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

@@ -1,1 +1,104 @@
-# waste-classifier-mlops
+# Waste Classifier MLOps
+
+A web app that classifies a photo of waste into one of the 9 [RealWaste](https://archive.ics.uci.edu/dataset/908/realwaste)
+classes (Cardboard, Food Organics, Glass, Metal, Miscellaneous Trash, Paper, Plastic, Textile Trash,
+Vegetation) and tells you which bin it goes in: **recycling**, **compost** or **landfill**.
+
+The model is a PyTorch MobileNetV3 trained with transfer learning. Around it is an MLOps pipeline: DVC (Azure
+Blob) for data versions, MLflow on DagsHub for experiment tracking and the model registry, Docker, GitHub
+Actions for CI/CD and continuous training, and Render for hosting. See [docs/PLAN.md](docs/PLAN.md) for the
+full plan.
+
+## Architecture
+
+The **backend** (`backend/`) is a FastAPI service that loads the model the registry's `champion` alias points
+to at startup and exposes `/predict`, `/model-info`, `/ready` and `/health`; it also serves the frontend's
+static files. The **frontend** (`frontend/`) is a plain HTML/JS client with no build step that talks to the
+backend only over HTTP with `fetch()`, so it could move to its own container later. Image preprocessing lives in
+the shared `waste/` package and is used by both training (`ml/`) and serving, so the two never drift apart.
+
+## Repository layout
+
+```
+waste/      shared labels + preprocessing (training AND serving)
+ml/         splits, data validation, training, evaluation, promotion, rollback
+backend/    FastAPI inference API
+frontend/   static web client
+tests/      pytest suite
+scripts/    smoke_test.py: checks a running instance (CI, staging, production)
+data/       DVC pointer files only
+```
+
+## Getting started
+
+```bash
+python3.11 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env   # then fill in the values
+ruff check .
+pytest
+```
+
+## Run the app locally
+
+With `MLFLOW_TRACKING_URI` and its credentials in `.env`, the app serves `models:/$MODEL_NAME@$MODEL_ALIAS`:
+
+```bash
+uvicorn backend.main:app --port 8000     # then open http://localhost:8000
+```
+
+Before the first CT release, the production name is still empty: set `MODEL_NAME=waste-classifier-dev` to
+serve the dev champion.
+
+| Endpoint | What it returns |
+|---|---|
+| `POST /predict` | form field `file` (an image) → `{label, confidence, top3, bin, probabilities, model_version}` |
+| `GET /model-info` | name, alias, version, run id and URI of the served model (503 until loaded) |
+| `GET /ready` | 200 once the model is loaded, 503 before (or if loading failed) |
+| `GET /health` | 200 while the process is alive, with the `git_sha` the image was built from |
+
+```bash
+curl -F "file=@photo.jpg" http://localhost:8000/predict
+```
+
+Uploads are limited to `MAX_UPLOAD_MB` (413 if larger); files that aren't images get a 415. Every request
+writes one JSON line to stdout with its request id, latency and, for predictions, the class, confidence and
+model version.
+
+## Run it in Docker
+
+```bash
+docker build -t waste-classifier .
+docker run --env-file .env -p 8000:8000 waste-classifier          # serves the registry alias
+```
+
+The image holds no model, data or secrets: the model is downloaded from the registry at startup, and
+credentials come from `--env-file` (or the hosting platform). To run without a registry, e.g. in CI, mount the
+tiny test model and point `MODEL_URI` at it:
+
+```bash
+python -m tests.fixtures.make_test_model build/test-model
+docker run -e MODEL_URI=/model -v "$PWD/build/test-model:/model:ro" -p 8000:8000 waste-classifier
+```
+
+The image is `python:3.11-slim` with CPU-only PyTorch, built in two stages and run as a non-root user.
+It is about 1.7 GB, mostly PyTorch (about 700 MB). With the test model loaded the app uses about 310 MB RAM.
+
+## Branch flow
+
+```
+feature/*  ──PR──▶  dev  ──PR──▶  staging  ──PR──▶  main
+```
+
+Branch each feature from `dev`. `dev`, `staging` and `main` are protected: changes only arrive through pull
+requests with one approving review, with no force pushes or deletions.
+
+## Workflows
+
+| Workflow | Trigger | What it does |
+|---|---|---|
+| `ci.yml` | pull request into `dev`, `staging` or `main` | `lint` (ruff), `test` (pytest, no secrets), `docker` (build the image, run it with a tiny test model, smoke-test `/ready`, `/model-info` and `/predict`). All three are required checks. |
+| `staging.yml` | push to `staging` | Build the image tagged with the commit SHA, run it in the runner against the real DagsHub registry, and smoke-test that it serves the current champion. |
+| `deploy.yml` | push to `main` | Build and push `ghcr.io/<owner>/<repo>:<sha>`, trigger the Render deploy hook for that image, wait until production serves the new commit, then smoke-test it live and check `model_version` equals the champion. |
+| `train.yml` | TODO | TODO |
+| `rollback.yml` | TODO | TODO |
