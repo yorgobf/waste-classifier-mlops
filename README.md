@@ -100,5 +100,5 @@ requests with one approving review, with no force pushes or deletions.
 | `ci.yml` | pull request into `dev`, `staging` or `main` | `lint` (ruff), `test` (pytest, no secrets), `docker` (build the image, run it with a tiny test model, smoke-test `/ready`, `/model-info` and `/predict`). All three are required checks. |
 | `staging.yml` | push to `staging` | Build the image tagged with the commit SHA, run it in the runner against the real DagsHub registry, and smoke-test that it serves the current champion. |
 | `deploy.yml` | push to `main` | Build and push `ghcr.io/<owner>/<repo>:<sha>`, trigger the Render deploy hook for that image, wait until production serves the new commit, then smoke-test it live and check `model_version` equals the champion. |
-| `train.yml` | TODO | TODO |
+| `train.yml` | manual (`workflow_dispatch`), input `dataset_version` = `data-v1` / `data-v2` / `data-v2-bad` / `data-broken` | Pull that data version with DVC, validate it (a broken dataset stops here), then `ml.ct`: re-score the champion, apply the retraining rule, train a candidate, apply the promotion rule (floor 0.80, +0.02). If promoted: register it, tag it `approved=true`, move `champion`, restart Render and verify the live version. A rejected candidate ends green with the reason in the run summary. |
 | `rollback.yml` | TODO | TODO |

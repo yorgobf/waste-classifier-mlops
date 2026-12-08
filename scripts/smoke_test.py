@@ -5,9 +5,9 @@
         --timeout 900
 
 1. waits until GET /ready returns 200 (the model is loaded), up to --timeout seconds.
-   With --expect-sha it also waits until GET /health reports that commit: right after a deploy
-   is triggered the OLD instance keeps answering (and is ready), so without this the test could
-   pass against the previous version.
+   Right after a deploy is triggered the OLD instance keeps answering (and is ready), so:
+   with --expect-sha it also waits until GET /health reports that commit (a code deploy), and
+   with --expect-version until /ready reports that model version (a model change, same image).
 2. checks GET /model-info (and that the version is --expect-version, if given)
 3. POSTs a generated image to /predict and checks the response fields
 4. POSTs a text file to /predict and checks it is rejected with a 4xx
@@ -92,7 +92,9 @@ def post_file(url: str, filename: str, data: bytes, content_type: str):
     return request("POST", url, body, headers)
 
 
-def wait_ready(base: str, timeout: float, expected_sha: str | None = None) -> dict:
+def wait_ready(
+    base: str, timeout: float, expected_sha: str | None = None, expected_version: str | None = None
+) -> dict:
     deadline = time.monotonic() + timeout
     last = "no response"
     while time.monotonic() < deadline:
@@ -105,9 +107,12 @@ def wait_ready(base: str, timeout: float, expected_sha: str | None = None) -> di
                     time.sleep(5)
                     continue
             status, body = request("GET", f"{base}/ready", timeout=10)
-            if status == 200:
+            version = body.get("model_version") if isinstance(body, dict) else None
+            if status == 200 and (expected_version is None or str(version) == expected_version):
                 return body
             last = f"/ready {status} {body}"
+            if status == 200:
+                last += f" (waiting for model version {expected_version})"
         except (urllib.error.URLError, OSError) as e:  # not listening yet / cold start
             last = str(e)
         time.sleep(3)
@@ -154,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
     failures: list[str] = []
 
     print(f"smoke test {base}", flush=True)
-    ready = wait_ready(base, args.timeout, args.expect_sha)
+    ready = wait_ready(base, args.timeout, args.expect_sha, args.expect_version)
     if args.expect_sha:
         print(f"ok    /health serves commit {args.expect_sha}")
     print(f"ok    /ready: {ready}")
