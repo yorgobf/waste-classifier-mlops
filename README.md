@@ -95,6 +95,8 @@ requests with one approving review, with no force pushes or deletions.
 
 ## Workflows
 
+Details, manual equivalents, rollback and troubleshooting: [DEPLOYMENT.md](DEPLOYMENT.md).
+
 | Workflow | Trigger | What it does |
 |---|---|---|
 | `ci.yml` | pull request into `dev`, `staging` or `main` | `lint` (ruff), `test` (pytest, no secrets), `docker` (build the image, run it with a tiny test model, smoke-test `/ready`, `/model-info` and `/predict`). All three are required checks. |
