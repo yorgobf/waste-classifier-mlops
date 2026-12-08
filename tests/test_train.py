@@ -2,13 +2,10 @@
 
 import mlflow
 import mlflow.pytorch
-import pytest
 import torch
 from mlflow import MlflowClient
 
-from ml import make_splits as ms
 from ml import train
-from tests.conftest import make_raw_dataset
 from waste.labels import CLASSES, NUM_CLASSES
 
 REQUIRED_TAGS = {"git_sha", "git_dirty", "dataset_version", "dvc_md5", "data_nfiles"}
@@ -33,18 +30,6 @@ REQUIRED_METRICS = {
     "eval_accuracy",
     "train_seconds",
 }
-
-
-@pytest.fixture
-def tiny_dataset(tmp_path):
-    raw = make_raw_dataset(tmp_path / "raw", {c: 7 for c in CLASSES})
-    out = tmp_path / "data" / "realwaste"
-    listing, _ = ms.list_raw_images(raw)
-    ms.write_dataset(ms.build_plan(listing, "v2"), out, "v2", size=64)
-    (tmp_path / "data" / "realwaste.dvc").write_text(
-        "outs:\n- md5: 0123456789abcdef0123456789abcdef.dir\n  nfiles: 65\n  path: realwaste\n"
-    )
-    return out
 
 
 def test_training_run_is_logged_and_loadable(tiny_dataset, mlflow_local):

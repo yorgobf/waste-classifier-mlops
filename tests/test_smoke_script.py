@@ -53,10 +53,11 @@ def test_passes_against_good_server(server, capsys):
     assert "all checks passed" in capsys.readouterr().out
 
 
-def test_fails_on_version_mismatch(server, capsys):
-    # This is how deploy.yml notices that production serves the wrong model.
-    assert smoke_test.main([server, "--expect-version", "3", "--timeout", "30"]) == 1
-    assert "version is 3" in capsys.readouterr().out
+def test_waits_for_expected_model_version(server):
+    # After a retrain, Render restarts the SAME image with a new champion: the smoke test must
+    # keep waiting while the old model is served, and fail if the new one never shows up.
+    with pytest.raises(SystemExit, match="waiting for model version 3"):
+        smoke_test.main([server, "--expect-version", "3", "--timeout", "2"])
 
 
 def test_fails_when_nothing_is_listening():
