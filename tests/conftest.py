@@ -5,6 +5,7 @@ tiny random-weight networks that are fast to log and load.
 """
 
 import io
+import os
 import time
 from pathlib import Path
 
@@ -39,6 +40,22 @@ def raw_dir(tmp_path_factory) -> Path:
 
 
 @pytest.fixture
+def tiny_dataset(tmp_path) -> Path:
+    """A tiny processed dataset version ("v2": train + eval splits, manifest, VERSION file) plus
+    the DVC pointer file next to it, like data/realwaste after `dvc pull`."""
+    from ml import make_splits as ms
+
+    raw = make_raw_dataset(tmp_path / "raw", {c: 7 for c in CLASSES})
+    out = tmp_path / "data" / "realwaste"
+    listing, _ = ms.list_raw_images(raw)
+    ms.write_dataset(ms.build_plan(listing, "v2"), out, "v2", size=64)
+    (tmp_path / "data" / "realwaste.dvc").write_text(
+        "outs:\n- md5: 0123456789abcdef0123456789abcdef.dir\n  nfiles: 65\n  path: realwaste\n"
+    )
+    return out
+
+
+@pytest.fixture
 def mlflow_local(tmp_path, monkeypatch):
     """Point MLflow (tracking + registry) at a throwaway local folder, never at DagsHub.
 
@@ -54,7 +71,16 @@ def mlflow_local(tmp_path, monkeypatch):
         monkeypatch.setenv(var, "")
     mlflow.set_tracking_uri(uri)
     yield uri
+    mlflow.end_run()  # a test that failed mid-run must not leave it active for the next one
     mlflow.set_tracking_uri("")  # back to "read from the environment"
+    # mlflow.set_experiment() (called by ml.train) remembers the experiment ID for the whole
+    # process: in a module global AND in the MLFLOW_EXPERIMENT_ID environment variable. Each test
+    # has its own store, where that ID doesn't exist, so forget both. (MLflow 2.x has no public
+    # way to unset the global.)
+    import mlflow.tracking.fluent as fluent
+
+    fluent._active_experiment_id = None
+    os.environ.pop("MLFLOW_EXPERIMENT_ID", None)
 
 
 # --- Backend fixtures ---------------------------------------------------------------------------

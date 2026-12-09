@@ -1,0 +1,132 @@
+# Rollback (or roll forward): serve an earlier approved model version. Started by hand.
+#
+#   rollback  ml.rollback: refuse unless the version is tagged approved=true, then move the
+#             champion alias to it and record who/when/why on the version (MLflow tags)
+#   redeploy  restart Render so the app resolves the alias again, wait until production reports
+#             that version, then smoke-test it (/health, /ready, /model-info, a live /predict)
+#
+# No retraining and no new image: the code stays the same, only the alias moves.
+# A refused rollback (unknown or unapproved version) ends red and changes nothing.
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Registered model version to serve (e.g. 1). Must be tagged approved=true.
+        type: string
+        required: true
+      reason:
+        description: Why (stored on the model version as a tag)
+        type: string
+        default: ""
+      model_name:
+        description: Registered model name (empty = the MODEL_NAME repo variable, i.e. production)
+        type: string
+        default: ""
+
+# Never at the same time as a training run: both move the alias.
+concurrency:
+  group: training
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  MODEL_NAME: ${{ inputs.model_name || vars.MODEL_NAME || 'waste-classifier' }}
+  PROD_MODEL_NAME: ${{ vars.MODEL_NAME || 'waste-classifier' }}
+  MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
+  MLFLOW_TRACKING_USERNAME: ${{ secrets.MLFLOW_TRACKING_USERNAME }}
+  MLFLOW_TRACKING_PASSWORD: ${{ secrets.MLFLOW_TRACKING_PASSWORD }}
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.rollback.outputs.version }}
+      serves_production: ${{ steps.rollback.outputs.serves_production }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # Moving an alias needs only the MLflow client, not torch: this installs in seconds.
+      # Same mlflow-skinny + pandas pins as the serving image (requirements-serve.txt).
+      - name: Install the MLflow client
+        run: pip install mlflow-skinny==2.19.0 pandas==2.2.3 python-dotenv==1.0.1
+
+      # Free-text inputs go through env variables, never pasted into the script (script injection).
+      - name: Check the version is approved and move the alias
+        id: rollback
+        env:
+          VERSION: ${{ inputs.version }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          python -m ml.rollback --model-name "$MODEL_NAME" --version "$VERSION" \
+            --reason "$REASON" --output rollback.json --summary "$GITHUB_STEP_SUMMARY"
+          echo "version=$(jq -r .version rollback.json)" >> "$GITHUB_OUTPUT"
+          if [[ "$MODEL_NAME" == "$PROD_MODEL_NAME" ]]; then
+            echo "serves_production=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "serves_production=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  redeploy:
+    needs: rollback
+    # Also when the alias already pointed there: restarting makes production match the registry.
+    if: needs.rollback.outputs.serves_production == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Shares the deploy workflow's group: a model change never overlaps a code deploy.
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Render is configured
+        id: render
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          PROD_URL: ${{ secrets.PROD_URL }}
+        run: |
+          if [[ -z "$RENDER_DEPLOY_HOOK" || -z "$PROD_URL" ]]; then
+            echo "::notice::Champion is now version ${{ needs.rollback.outputs.version }}, but Render is not configured: skipping the redeploy."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # No imgURL: Render redeploys the service's current image, which loads the alias at startup.
+      - name: Restart production
+        if: steps.render.outputs.configured == 'true'
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          status=$(curl -sS -o render.json -w '%{http_code}' -X POST "$RENDER_DEPLOY_HOOK")
+          echo "Render answered HTTP $status"
+          if [[ "$status" != "200" && "$status" != "202" ]]; then
+            cat render.json
+            exit 1
+          fi
+
+      - name: Wait for the rolled-back model and smoke-test production
+        if: steps.render.outputs.configured == 'true'
+        env:
+          PROD_URL: ${{ secrets.PROD_URL }}
+        run: |
+          python3 scripts/smoke_test.py "$PROD_URL" \
+            --expect-version "${{ needs.rollback.outputs.version }}" --timeout 900
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Production refresh: ${{ job.status }}"
+            echo "Expected live model version: **${{ needs.rollback.outputs.version }}**"
+            echo "Render: ${{ steps.render.outputs.configured == 'true' && 'restarted' || 'not configured, skipped' }}"
+          } >> "$GITHUB_STEP_SUMMARY"
