@@ -286,7 +286,7 @@ Create **`train.yml`**, triggered by `workflow_dispatch` with an input `dataset_
 - [x] Working HTTPS production URL + sample input images
 - [x] App loads `@champion`, shows its version (`/model-info`), `/ready` only after the model is loaded
 - [x] At least 3 automated test files with several edge cases each, plus promotion-rule tests
-- [ ] Branch flow `feature/*` → `dev` → `staging` → `main` with protected branches and required checks
+- [x] Branch flow `feature/*` → `dev` → `staging` → `main` with protected branches and required checks
 - [x] Slim `Dockerfile` + `.dockerignore` (no data, no secrets, no baked model)
 - [x] `ci.yml`, `staging.yml`, `deploy.yml`, `train.yml`, `rollback.yml`
 - [x] Images tagged by commit SHA; secrets supplied at runtime
