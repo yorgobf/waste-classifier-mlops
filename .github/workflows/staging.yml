@@ -20,8 +20,8 @@ permissions:
 
 env:
   IMAGE: waste-classifier:${{ github.sha }}
-  # Repository variable (Settings -> Secrets and variables -> Actions -> Variables). Before the CT
-  # workflow's initial release, set it to waste-classifier-dev to serve the dev champion.
+  # Repository variable (Settings -> Secrets and variables -> Actions -> Variables): the registered
+  # model production serves.
   MODEL_NAME: ${{ vars.MODEL_NAME || 'waste-classifier' }}
   MODEL_ALIAS: champion
   MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}

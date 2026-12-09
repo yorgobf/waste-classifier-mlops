@@ -283,14 +283,14 @@ Create **`train.yml`**, triggered by `workflow_dispatch` with an input `dataset_
 
 ## Checklist of required deliverables
 
-- [ ] Working HTTPS production URL + sample input images
-- [ ] App loads `@champion`, shows its version (`/model-info`), `/ready` only after the model is loaded
-- [ ] At least 3 automated test files with several edge cases each, plus promotion-rule tests
+- [x] Working HTTPS production URL + sample input images
+- [x] App loads `@champion`, shows its version (`/model-info`), `/ready` only after the model is loaded
+- [x] At least 3 automated test files with several edge cases each, plus promotion-rule tests
 - [ ] Branch flow `feature/*` → `dev` → `staging` → `main` with protected branches and required checks
-- [ ] Slim `Dockerfile` + `.dockerignore` (no data, no secrets, no baked model)
-- [ ] `ci.yml`, `staging.yml`, `deploy.yml`, `train.yml`, `rollback.yml`
-- [ ] Images tagged by commit SHA; secrets supplied at runtime
-- [ ] DVC with Azure remote; at least 2 dataset versions (v1, v2), plus v2-bad and broken for the demos
-- [ ] At least 2 MLflow runs with Git SHA, dataset version, DVC hash, params, metrics, model, artifacts
-- [ ] `README.md`, `DEPLOYMENT.md` (twelve factors, triggers, reproduce a deployment), `ml/README_data.md`, `ml/README_experiments.md`
-- [ ] Demos: initial release, v2 promotion, champion kept, rollback
+- [x] Slim `Dockerfile` + `.dockerignore` (no data, no secrets, no baked model)
+- [x] `ci.yml`, `staging.yml`, `deploy.yml`, `train.yml`, `rollback.yml`
+- [x] Images tagged by commit SHA; secrets supplied at runtime
+- [x] DVC with Azure remote; at least 2 dataset versions (v1, v2), plus v2-bad and broken for the demos
+- [x] At least 2 MLflow runs with Git SHA, dataset version, DVC hash, params, metrics, model, artifacts
+- [x] `README.md`, `DEPLOYMENT.md` (twelve factors, triggers, reproduce a deployment), `ml/README_data.md`, `ml/README_experiments.md`
+- [x] Demos: initial release, v2 promotion, champion kept, rollback
