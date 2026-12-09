@@ -68,6 +68,7 @@ jobs:
           python3 scripts/smoke_test.py http://localhost:8000 \
             --expect-sha "${{ github.sha }}" \
             --expect-version "${{ steps.champion.outputs.version }}" \
+            --expect-model "$MODEL_NAME" \
             --timeout 300
 
       - name: Container logs

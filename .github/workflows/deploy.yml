@@ -113,6 +113,7 @@ jobs:
           python3 scripts/smoke_test.py "$PROD_URL" \
             --expect-sha "${{ github.sha }}" \
             --expect-version "${{ steps.champion.outputs.version }}" \
+            --expect-model "$MODEL_NAME" \
             --timeout 900
 
       - name: Summary

@@ -176,7 +176,8 @@ jobs:
           PROD_URL: ${{ secrets.PROD_URL }}
         run: |
           python3 scripts/smoke_test.py "$PROD_URL" \
-            --expect-version "${{ needs.train.outputs.new_version }}" --timeout 900
+            --expect-model "$MODEL_NAME" --expect-version "${{ needs.train.outputs.new_version }}" \
+            --timeout 900
 
       - name: Summary
         if: always()
