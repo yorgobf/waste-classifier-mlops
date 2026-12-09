@@ -16,6 +16,7 @@ from PIL import Image
 from backend.main import create_app
 from backend.settings import Settings
 from scripts import smoke_test
+from tests.conftest import TEST_MODEL_NAME
 
 
 def test_generated_png_is_a_valid_image():
@@ -31,11 +32,10 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
-@pytest.fixture
-def server(local_model_dir):
-    """The real app, served over HTTP with the tiny local model."""
+def serve(settings: Settings):
+    """The real app, served over HTTP in a background thread; yields its base URL."""
     port = free_port()
-    app = create_app(Settings(model_uri=str(local_model_dir), git_sha="abc123"))
+    app = create_app(settings)
     config = uvicorn.Config(app, port=port, log_level="warning", access_log=False, ws="none")
     srv = uvicorn.Server(config)
     thread = threading.Thread(target=srv.run, daemon=True)
@@ -48,6 +48,18 @@ def server(local_model_dir):
     thread.join(timeout=10)
 
 
+@pytest.fixture
+def server(local_model_dir):
+    """Served with the tiny local model (MODEL_URI): version "local", no registered name."""
+    yield from serve(Settings(model_uri=str(local_model_dir), git_sha="abc123"))
+
+
+@pytest.fixture
+def registry_server(registry):
+    """Served from the local registry: waste-classifier-test@champion = version 1."""
+    yield from serve(Settings(model_name=TEST_MODEL_NAME))
+
+
 def test_passes_against_good_server(server, capsys):
     assert smoke_test.main([server, "--expect-version", "local", "--timeout", "30"]) == 0
     assert "all checks passed" in capsys.readouterr().out
@@ -58,6 +70,20 @@ def test_waits_for_expected_model_version(server):
     # keep waiting while the old model is served, and fail if the new one never shows up.
     with pytest.raises(SystemExit, match="waiting for model version 3"):
         smoke_test.main([server, "--expect-version", "3", "--timeout", "2"])
+
+
+def test_passes_with_expected_model_name(registry_server, capsys):
+    args = [registry_server, "--expect-model", TEST_MODEL_NAME, "--expect-version", "1"]
+    assert smoke_test.main([*args, "--timeout", "30"]) == 0
+    assert f"serves model {TEST_MODEL_NAME}" in capsys.readouterr().out
+
+
+def test_same_version_of_another_model_is_not_enough(registry_server):
+    # Switching production to a new registered name: the old instance serves version 1 of the OLD
+    # name, the new champion is version 1 of the NEW name. The version alone would pass.
+    args = [registry_server, "--expect-model", "waste-classifier", "--expect-version", "1"]
+    with pytest.raises(SystemExit, match=f"serving model {TEST_MODEL_NAME}"):
+        smoke_test.main([*args, "--timeout", "2"])
 
 
 def test_fails_when_nothing_is_listening():

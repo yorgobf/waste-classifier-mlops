@@ -9,6 +9,19 @@ Blob) for data versions, MLflow on DagsHub for experiment tracking and the model
 Actions for CI/CD and continuous training, and Render for hosting. See [docs/PLAN.md](docs/PLAN.md) for the
 full plan.
 
+## Try it
+
+**Live:** https://waste-classifier-mlops.onrender.com: drop in a photo, or use one of the
+[sample images](docs/samples/) (one per class, from the held-out eval split).
+
+```bash
+curl -F "file=@docs/samples/glass.jpg" https://waste-classifier-mlops.onrender.com/predict
+curl https://waste-classifier-mlops.onrender.com/model-info     # which model version is serving
+```
+
+The free Render instance sleeps after 15 minutes without traffic, so the first request can take about a
+minute.
+
 ## Architecture
 
 The **backend** (`backend/`) is a FastAPI service that loads the model the registry's `champion` alias points
@@ -27,6 +40,7 @@ frontend/   static web client
 tests/      pytest suite
 scripts/    smoke_test.py: checks a running instance (CI, staging, production)
 data/       DVC pointer files only
+docs/       plan, sample images
 ```
 
 ## Getting started
@@ -47,8 +61,8 @@ With `MLFLOW_TRACKING_URI` and its credentials in `.env`, the app serves `models
 uvicorn backend.main:app --port 8000     # then open http://localhost:8000
 ```
 
-Before the first CT release, the production name is still empty: set `MODEL_NAME=waste-classifier-dev` to
-serve the dev champion.
+`MODEL_NAME=waste-classifier` (the default) is the production model; `MODEL_ALIAS=champion` serves the
+version continuous training last promoted.
 
 | Endpoint | What it returns |
 |---|---|
@@ -104,3 +118,19 @@ Details, manual equivalents, rollback and troubleshooting: [DEPLOYMENT.md](DEPLO
 | `deploy.yml` | push to `main` | Build and push `ghcr.io/<owner>/<repo>:<sha>`, trigger the Render deploy hook for that image, wait until production serves the new commit, then smoke-test it live and check `model_version` equals the champion. |
 | `train.yml` | manual (`workflow_dispatch`), input `dataset_version` = `data-v1` / `data-v2` / `data-v2-bad` / `data-broken` | Pull that data version with DVC, validate it (a broken dataset stops here), then `ml.ct`: re-score the champion, apply the retraining rule, train a candidate, apply the promotion rule (floor 0.80, +0.02). If promoted: register it, tag it `approved=true`, move `champion`, restart Render and verify the live version. A rejected candidate ends green with the reason in the run summary. |
 | `rollback.yml` | manual (`workflow_dispatch`), input `version` (+ optional `reason`, `model_name`) | `ml.rollback`: refuse unless that version is tagged `approved=true` (a refusal ends red and changes nothing), move `champion` to it and record `rolled_back_from` / `rollback_reason` on the version, then restart Render and wait until production serves that version and smoke-test it. Also used to roll forward again. |
+
+## Demo results (production model `waste-classifier`)
+
+All runs on GitHub's CPU runners, scored on the same 712 held-out eval images (macro-F1):
+
+| Run | Workflow input | Outcome | Production serves |
+|---|---|---|---|
+| Initial release | Train `data-v1` | promoted v1, macro-F1 0.8607 ("no champion yet") | v1 |
+| New data | Train `data-v2` | promoted v2, 0.9203 (+0.0597 over 0.8607) | **v2** |
+| Bad data | Train `data-v2-bad` | rejected: 0.8260, −0.0943 vs the champion (above the 0.80 floor, caught by the comparison) | v2 (kept) |
+| Broken data | Train `data-broken` | stopped at data validation, nothing trained | v2 (kept) |
+| Rollback | Rollback `version=1` | champion → v1, Render restarted, verified live in 86 s | v1 |
+| Roll forward | Rollback `version=2` | champion → v2, verified live in 65 s | **v2** |
+
+A training run takes about 6–8 minutes on the runner (8 epochs, about 40 s each); a rollback takes about
+1.5–2 minutes, since nothing is rebuilt or retrained.
