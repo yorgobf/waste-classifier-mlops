@@ -2,12 +2,14 @@
 
     python scripts/smoke_test.py http://localhost:8000 --expect-version local
     python scripts/smoke_test.py https://<prod-url> --expect-sha <commit> --expect-version 3 \
-        --timeout 900
+        --expect-model waste-classifier --timeout 900
 
 1. waits until GET /ready returns 200 (the model is loaded), up to --timeout seconds.
    Right after a deploy is triggered the OLD instance keeps answering (and is ready), so:
    with --expect-sha it also waits until GET /health reports that commit (a code deploy), and
-   with --expect-version until /ready reports that model version (a model change, same image).
+   with --expect-version until /ready reports that model version (a model change, same image),
+   and with --expect-model until /model-info reports that registered model name (version 1 of
+   the old name would otherwise pass for version 1 of the new one).
 2. checks GET /model-info (and that the version is --expect-version, if given)
 3. POSTs a generated image to /predict and checks the response fields
 4. POSTs a text file to /predict and checks it is rejected with a 4xx
@@ -93,7 +95,11 @@ def post_file(url: str, filename: str, data: bytes, content_type: str):
 
 
 def wait_ready(
-    base: str, timeout: float, expected_sha: str | None = None, expected_version: str | None = None
+    base: str,
+    timeout: float,
+    expected_sha: str | None = None,
+    expected_version: str | None = None,
+    expected_model: str | None = None,
 ) -> dict:
     deadline = time.monotonic() + timeout
     last = "no response"
@@ -109,7 +115,17 @@ def wait_ready(
             status, body = request("GET", f"{base}/ready", timeout=10)
             version = body.get("model_version") if isinstance(body, dict) else None
             if status == 200 and (expected_version is None or str(version) == expected_version):
-                return body
+                if expected_model is None:
+                    return body
+                # A version number alone is ambiguous when the model NAME changes (e.g. version 1
+                # of the old name is still served): also check the name in /model-info.
+                status, info = request("GET", f"{base}/model-info", timeout=10)
+                name = info.get("name") if isinstance(info, dict) else None
+                if status == 200 and name == expected_model:
+                    return body
+                last = f"/model-info {status}, serving model {name} (waiting for {expected_model})"
+                time.sleep(3)
+                continue
             last = f"/ready {status} {body}"
             if status == 200:
                 last += f" (waiting for model version {expected_version})"
@@ -153,15 +169,20 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("base_url", help="e.g. http://localhost:8000")
     p.add_argument("--expect-version", help="fail unless the served model has this version")
     p.add_argument("--expect-sha", help="wait until /health reports this git commit")
+    p.add_argument("--expect-model", help="wait until /model-info reports this registered name")
     p.add_argument("--timeout", type=float, default=120, help="seconds to wait for /ready")
     args = p.parse_args(argv)
     base = args.base_url.rstrip("/")
     failures: list[str] = []
 
     print(f"smoke test {base}", flush=True)
-    ready = wait_ready(base, args.timeout, args.expect_sha, args.expect_version)
+    ready = wait_ready(
+        base, args.timeout, args.expect_sha, args.expect_version, args.expect_model
+    )
     if args.expect_sha:
         print(f"ok    /health serves commit {args.expect_sha}")
+    if args.expect_model:
+        print(f"ok    /model-info serves model {args.expect_model}")
     print(f"ok    /ready: {ready}")
 
     status, info = request("GET", f"{base}/model-info")

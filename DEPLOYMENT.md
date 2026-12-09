@@ -43,9 +43,11 @@ production changes:
 `training`, so two runs never move the alias at the same time.
 
 `scripts/smoke_test.py` (stdlib only) is the same check everywhere: `/health`, `/ready`, `/model-info`,
-and a real `/predict` with a generated image. `--expect-sha` and `--expect-version` make it **wait**
-until the new code / model is actually being served, so a green run means "verified live", not just
-"deploy requested".
+and a real `/predict` with a generated image. `--expect-sha`, `--expect-model` and `--expect-version`
+make it **wait** until the new code / model is actually being served, so a green run means "verified
+live", not just "deploy requested". The model is identified by name **and** version: when production
+switched from `waste-classifier-dev` to `waste-classifier`, the old instance's "version 1" would
+otherwise have passed for the new "version 1".
 
 ### GitHub configuration
 
@@ -117,7 +119,8 @@ docker tag waste-classifier:$sha $image:$sha && docker tag waste-classifier:$sha
 docker push $image:$sha && docker push $image:latest
 encoded=$(python -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$image:$sha")
 curl -X POST "$RENDER_DEPLOY_HOOK&imgURL=$encoded"
-python scripts/smoke_test.py "$PROD_URL" --expect-sha $sha --expect-version <champion version> --timeout 900
+python scripts/smoke_test.py "$PROD_URL" --expect-sha $sha --expect-model waste-classifier \
+    --expect-version <champion version> --timeout 900
 ```
 
 To redeploy an **older** commit, repeat step 2's hook call with that commit's SHA tag (every image stays
@@ -185,7 +188,7 @@ By hand:
 ```bash
 python -m ml.rollback --model-name waste-classifier --version 1 --reason "v2 misclassifies glass"
 curl -X POST "$RENDER_DEPLOY_HOOK"
-python scripts/smoke_test.py "$PROD_URL" --expect-version 1 --timeout 900
+python scripts/smoke_test.py "$PROD_URL" --expect-model waste-classifier --expect-version 1 --timeout 900
 ```
 
 To roll back **code** instead of the model, redeploy an older image tag (see "Reproducing a deployment
