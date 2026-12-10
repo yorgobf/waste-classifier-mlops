@@ -4,20 +4,43 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Waste Classifier</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♻️</text></svg>">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main>
     <header>
+      <div class="brand">
+        <span class="logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M5 6l1.2 14a2 2 0 0 0 2 1.8h7.6a2 2 0 0 0 2-1.8L19 6"/>
+            <path d="M10 11v6"/><path d="M14 11v6"/>
+          </svg>
+        </span>
+        <span class="brand-name">Waste Classifier</span>
+      </div>
       <h1>Which bin?</h1>
       <p class="lede">Take or upload a photo of a piece of waste. The model names the material and tells
         you where it goes.</p>
+      <ul class="legend" aria-label="Bins">
+        <li><span class="dot dot-recycling"></span>Recycling</li>
+        <li><span class="dot dot-compost"></span>Compost</li>
+        <li><span class="dot dot-landfill"></span>Landfill</li>
+      </ul>
     </header>
 
     <section class="upload">
       <label id="drop" class="drop" for="file">
         <img id="preview" alt="" hidden>
-        <span id="drop-text">Choose a photo or drop it here</span>
+        <span id="drop-icon" class="drop-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>
+          </svg>
+        </span>
+        <span id="drop-text" class="drop-text">Choose a photo or drop it here</span>
+        <span id="drop-hint" class="drop-hint">JPEG, PNG or WebP</span>
       </label>
       <input id="file" type="file" accept="image/*">
       <p id="status" class="status" role="status" aria-live="polite"></p>
@@ -43,8 +66,8 @@
   </main>
 
   <footer>
-    <span id="model-version">Model loading…</span>
-    · Trained on <a href="https://archive.ics.uci.edu/dataset/908/realwaste">RealWaste</a> (CC BY 4.0)
+    <span id="model-version" class="model-pill">Model loading…</span>
+    <span>Trained on <a href="https://archive.ics.uci.edu/dataset/908/realwaste">RealWaste</a> (CC BY 4.0)</span>
   </footer>
 
   <script src="app.js"></script>
